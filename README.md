@@ -1,6 +1,9 @@
 # ComfyUI 图形控制台 / ComfyUI Console Launcher
 
 [![](https://img.shields.io/badge/powered_by-dsh-4D6BFE?style=flat-square&logo=deepseek&logoColor=white)](https://github.com/deepseek-ai/deepseek-harness)
+[![version](https://img.shields.io/github/v/release/NethielChou/comfyui-console-launcher?style=flat-square)](https://github.com/NethielChou/comfyui-console-launcher/releases)
+
+**中文** · [English](README.en.md)
 
 一个给 [ComfyUI](https://github.com/comfyanonymous/ComfyUI) 用的桌面控制面板：**把黑色命令行窗口藏到后台**，用按钮启动 / 停止 / 重启服务、打开网页、看日志，并支持"低显存模式"。
 
