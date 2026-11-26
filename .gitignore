@@ -1,0 +1,18 @@
+# 运行时产物：不要提交
+logs/
+console_mode.txt
+console_config.txt
+comfyui_console.log
+comfyui_console.log.old
+
+# 低显存副本由脚本按本机 bat 自动生成，因人而异，不提交
+main/run_nvidia_gpu_lowvram.bat
+
+# Windows
+Thumbs.db
+desktop.ini
+
+# 编辑器
+.vscode/
+.idea/
+*.swp
