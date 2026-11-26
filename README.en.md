@@ -61,7 +61,8 @@ This launcher hides the console entirely and puts everything behind one panel.
 
 ## Installation
 
-1. Download `ComfyUI控制台.ps1` and `ComfyUI控制台.bat` from this repo.
+1. Download `ComfyUI-Console.ps1` and `ComfyUI-Console.bat` from the [latest release](https://github.com/NethielChou/comfyui-console-launcher/releases)
+   (or grab the Chinese-named `ComfyUI控制台.ps1` / `ComfyUI控制台.bat` straight from the repo — the ASCII names exist purely for cross-platform download compatibility; the script does not depend on its own filename)
 2. Put both files in your **ComfyUI root directory** — the folder that contains `main\run_nvidia_gpu.bat`.
 
 ```

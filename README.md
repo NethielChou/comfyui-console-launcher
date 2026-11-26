@@ -63,6 +63,7 @@ ComfyUI 的官方启动脚本会留下一个黑乎乎的命令行窗口：
 ## 安装
 
 1. 下载本仓库的 `ComfyUI控制台.ps1` 和 `ComfyUI控制台.bat`
+   （或从 [Releases](https://github.com/NethielChou/comfyui-console-launcher/releases) 下载 `ComfyUI-Console.ps1` / `ComfyUI-Console.bat`，附件用英文名只为跨平台下载兼容，可自行改回中文名）
 2. 放到 **ComfyUI 根目录**（即包含 `main\run_nvidia_gpu.bat` 的那一层）
 
 目录结构应该像这样：
