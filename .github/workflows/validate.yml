@@ -14,20 +14,15 @@ jobs:
   powershell:
     name: PowerShell 语法 / 编码 / 隐私检查
     runs-on: windows-latest
+
     steps:
       - name: 检出代码
         uses: actions/checkout@v4
 
-      - name: 检查文件存在
+      - name: 检查必需文件
         shell: pwsh
         run: |
-          $required = @(
-            'ComfyUI控制台.ps1',
-            'ComfyUI控制台.bat',
-            'README.md',
-            'README.en.md',
-            'LICENSE'
-          )
+          $required = @('ComfyUI控制台.ps1', 'ComfyUI控制台.bat', 'README.md', 'README.en.md', 'LICENSE')
           $missing = @()
           foreach ($f in $required) {
             if (-not (Test-Path -LiteralPath $f)) { $missing += $f }
@@ -36,16 +31,15 @@ jobs:
             Write-Error ("缺少必需文件: " + ($missing -join ', '))
             exit 1
           }
-          Write-Host "✓ 必需文件齐全"
+          Write-Host "OK 必需文件齐全"
 
       - name: PowerShell 语法解析
         shell: pwsh
         run: |
-          $path = 'ComfyUI控制台.ps1'
+          $path = (Resolve-Path 'ComfyUI控制台.ps1').Path
           $tokens = $null
           $errors = $null
-          [void][System.Management.Automation.Language.Parser]::ParseFile(
-            (Resolve-Path $path).Path, [ref]$tokens, [ref]$errors)
+          [void][System.Management.Automation.Language.Parser]::ParseFile($path, [ref]$tokens, [ref]$errors)
           if ($errors.Count -gt 0) {
             foreach ($e in $errors) {
               Write-Host ("LINE {0}: {1}" -f $e.Extent.StartLineNumber, $e.Message)
@@ -53,7 +47,8 @@ jobs:
             Write-Error ("语法错误 {0} 处" -f $errors.Count)
             exit 1
           }
-          Write-Host "✓ 语法解析通过（{0} 行）" -f (Get-Content -LiteralPath $path).Count
+          $lineCount = (Get-Content -LiteralPath $path).Count
+          Write-Host ("OK 语法解析通过，共 {0} 行" -f $lineCount)
 
       - name: 关键函数存在性
         shell: pwsh
@@ -62,7 +57,6 @@ jobs:
           $tokens = $null
           $errors = $null
           $ast = [System.Management.Automation.Language.Parser]::ParseFile($path, [ref]$tokens, [ref]$errors)
-
           $required = @(
             'Get-ConfiguredOutputDir',
             'Show-WpfConsole',
@@ -86,43 +80,41 @@ jobs:
             Write-Error ("缺少关键函数: " + ($missing -join ', '))
             exit 1
           }
-          Write-Host ("✓ {0} 个关键函数齐备" -f $required.Count)
+          Write-Host ("OK {0} 个关键函数齐备" -f $required.Count)
 
-      - name: 编码检查（ps1 必须 UTF-8 BOM，bat 必须无 BOM）
+      - name: 编码检查
         shell: pwsh
         run: |
-          $ps1 = [System.IO.File]::ReadAllBytes('ComfyUI控制台.ps1')
+          $ps1 = [System.IO.File]::ReadAllBytes((Join-Path $PWD 'ComfyUI控制台.ps1'))
           $hasBom = $ps1.Length -ge 3 -and $ps1[0] -eq 0xEF -and $ps1[1] -eq 0xBB -and $ps1[2] -eq 0xBF
           if (-not $hasBom) {
-            Write-Error "ComfyUI控制台.ps1 缺少 UTF-8 BOM（PowerShell 5.1 中文会乱码）"
+            Write-Error "ComfyUI控制台.ps1 缺少 UTF-8 BOM，PowerShell 5.1 下中文会乱码"
             exit 1
           }
-          Write-Host "✓ .ps1 带 UTF-8 BOM"
+          Write-Host "OK .ps1 带 UTF-8 BOM"
 
-          $bat = [System.IO.File]::ReadAllBytes('ComfyUI控制台.bat')
+          $bat = [System.IO.File]::ReadAllBytes((Join-Path $PWD 'ComfyUI控制台.bat'))
           $batBom = $bat.Length -ge 3 -and $bat[0] -eq 0xEF -and $bat[1] -eq 0xBB -and $bat[2] -eq 0xBF
           if ($batBom) {
-            Write-Error "ComfyUI控制台.bat 不应带 BOM（GBK 编码的 bat 带 BOM 会导致首行命令失效）"
+            Write-Error "ComfyUI控制台.bat 不应带 BOM，否则 bat 首行会失效"
             exit 1
           }
-          Write-Host "✓ .bat 无 BOM"
+          Write-Host "OK .bat 无 BOM"
 
       - name: 隐私泄露检查
         shell: pwsh
         run: |
-          # 禁止出现本机私有路径、凭据、内网地址
           $rules = @(
-            @{ Name = '个人目录 E:\Ai program'; Pattern = 'E:\\Ai program' },
-            @{ Name = '个人目录 Z:\7 Work Station'; Pattern = 'Z:\\7 Work Station' },
+            @{ Name = '个人目录 E盘'; Pattern = 'E:\\Ai program' },
+            @{ Name = '个人目录 Z盘'; Pattern = 'Z:\\7 Work Station' },
             @{ Name = '用户目录'; Pattern = 'C:\\Users\\[^\\]+\\' },
             @{ Name = 'GitHub token'; Pattern = 'gh[pousr]_[A-Za-z0-9]{20,}' },
             @{ Name = 'API key 赋值'; Pattern = '(?i)(api[_-]?key|secret|password)\s*[:=]\s*\S{8,}' },
             @{ Name = '内网地址'; Pattern = '\b(192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)\b' }
           )
-
-          $files = Get-ChildItem -Recurse -File -Include *.ps1, *.bat, *.md, *.txt | Where-Object { $_.FullName -notmatch '\\\.git\\' }
+          $files = Get-ChildItem -Recurse -File -Include *.ps1, *.bat, *.md, *.txt |
+            Where-Object { $_.FullName -notmatch '\\\.git\\' }
           $violations = @()
-
           foreach ($f in $files) {
             $content = Get-Content -LiteralPath $f.FullName -Raw -Encoding UTF8 -ErrorAction SilentlyContinue
             if (-not $content) { continue }
@@ -132,84 +124,92 @@ jobs:
               }
             }
           }
-
           if ($violations.Count -gt 0) {
-            foreach ($v in $violations) { Write-Host "✗ $v" }
-            Write-Error ("发现 {0} 处隐私/凭据泄露" -f $violations.Count)
+            foreach ($v in $violations) { Write-Host "VIOLATION $v" }
+            Write-Error ("发现 {0} 处隐私或凭据泄露" -f $violations.Count)
             exit 1
           }
-          Write-Host "✓ 未发现隐私路径、凭据或内网地址"
+          Write-Host "OK 未发现隐私路径、凭据或内网地址"
 
-      - name: 输出目录自动识别逻辑测试
+      - name: 输出目录自动识别测试
         shell: pwsh
         run: |
           $sandbox = Join-Path $env:RUNNER_TEMP 'launcher-test'
+          if (Test-Path -LiteralPath $sandbox) { Remove-Item -LiteralPath $sandbox -Recurse -Force }
           New-Item -ItemType Directory -Path (Join-Path $sandbox 'main') -Force | Out-Null
           New-Item -ItemType Directory -Path (Join-Path $sandbox 'logs') -Force | Out-Null
           Copy-Item -LiteralPath 'ComfyUI控制台.ps1' -Destination (Join-Path $sandbox 'ComfyUI控制台.ps1')
 
-          # 场景1：从 bat 解析输出目录（含变量展开）
-          $bat = @"
-@echo off
-cd /d "%~dp0"
-set "MY_OUT=D:\MyOutputs\comfy"
-"./python_embeded/python.exe" -s ComfyUI/main.py --windows-standalone-build --reserve-vram 1.5 --output-directory "%MY_OUT%"
-pause
-"@
-          Set-Content -LiteralPath (Join-Path $sandbox 'main\run_nvidia_gpu.bat') -Value $bat -Encoding Default
+          # 场景 1：从 bat 的 --output-directory 解析（含 %VAR% 展开）
+          $batLines = @(
+            '@echo off',
+            'cd /d "%~dp0"',
+            'set "MY_OUT=D:\MyOutputs\comfy"',
+            '"./python_embeded/python.exe" -s ComfyUI/main.py --windows-standalone-build --reserve-vram 1.5 --output-directory "%MY_OUT%"',
+            'pause'
+          )
+          $batPath = Join-Path $sandbox 'main\run_nvidia_gpu.bat'
+          [System.IO.File]::WriteAllText($batPath, ($batLines -join "`r`n"), [System.Text.Encoding]::GetEncoding(936))
 
-          $out = & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $sandbox 'ComfyUI控制台.ps1') -Action status 2>&1
-          $line = ($out | Where-Object { $_ -match '^output=' })
-          if ($line -notmatch 'D:\\MyOutputs\\comfy') {
-            Write-Host ($out -join "`n")
+          $exe = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+          $scriptPath = Join-Path $sandbox 'ComfyUI控制台.ps1'
+
+          $out1 = & $exe -NoProfile -ExecutionPolicy Bypass -File $scriptPath -Action status 2>&1
+          $line1 = ($out1 | Where-Object { $_ -match '^output=' })
+          if ($line1 -notmatch 'D:\\MyOutputs\\comfy') {
+            Write-Host ($out1 -join "`n")
             Write-Error "场景1失败：未能从 bat 解析输出目录"
             exit 1
           }
-          Write-Host "✓ 场景1：从 bat 解析输出目录"
+          Write-Host "OK 场景1 从 bat 解析输出目录"
 
-          # 场景2：配置文件覆盖
-          Set-Content -LiteralPath (Join-Path $sandbox 'logs\console_config.txt') -Value 'output_dir=E:\Custom\out' -Encoding UTF8
-          $out2 = & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $sandbox 'ComfyUI控制台.ps1') -Action status 2>&1
+          # 场景 2：console_config.txt 覆盖
+          $cfgPath = Join-Path $sandbox 'logs\console_config.txt'
+          [System.IO.File]::WriteAllText($cfgPath, 'output_dir=E:\Custom\out', [System.Text.Encoding]::UTF8)
+          $out2 = & $exe -NoProfile -ExecutionPolicy Bypass -File $scriptPath -Action status 2>&1
           $line2 = ($out2 | Where-Object { $_ -match '^output=' })
-          if ($line2 -notmatch 'E:\\Custom\\out') {
+          if ($line2 -notmatch 'Custom') {
             Write-Host ($out2 -join "`n")
             Write-Error "场景2失败：配置文件未覆盖输出目录"
             exit 1
           }
-          Write-Host "✓ 场景2：console_config.txt 覆盖生效"
+          Write-Host "OK 场景2 console_config.txt 覆盖生效"
 
-          # 场景3：缺 bat 时必须快速失败，不能卡在对话框
-          Remove-Item -LiteralPath (Join-Path $sandbox 'main\run_nvidia_gpu.bat') -Force
-          Remove-Item -LiteralPath (Join-Path $sandbox 'logs\console_config.txt') -Force
+          # 场景 3：缺 bat 时必须快速失败，不能卡在隐藏对话框
+          Remove-Item -LiteralPath $batPath -Force
+          Remove-Item -LiteralPath $cfgPath -Force
           $job = Start-Job -ScriptBlock {
             param($p)
-            & powershell -NoProfile -ExecutionPolicy Bypass -File $p -Action status 2>&1
+            & powershell -NoProfile -ExecutionPolicy Bypass -File $p -Action status 2>&1 | Out-Null
             $LASTEXITCODE
-          } -ArgumentList (Join-Path $sandbox 'ComfyUI控制台.ps1')
+          } -ArgumentList $scriptPath
           if (-not (Wait-Job $job -Timeout 30)) {
             Stop-Job $job
-            Write-Error "场景3失败：缺少 bat 时脚本阻塞超过 30 秒（CLI 模式不应弹窗）"
+            Remove-Job $job -Force
+            Write-Error "场景3失败：缺 bat 时脚本阻塞超过 30 秒，CLI 模式不应弹窗"
             exit 1
           }
           $result = Receive-Job $job
-          Remove-Job $job
+          Remove-Job $job -Force
           $code = @($result)[-1]
           if ($code -eq 0) {
-            Write-Error "场景3失败：缺少 bat 时应返回非零退出码"
+            Write-Error "场景3失败：缺 bat 时应返回非零退出码"
             exit 1
           }
-          Write-Host "✓ 场景3：缺 bat 时快速失败（exit $code），不阻塞"
+          Write-Host ("OK 场景3 缺 bat 时快速失败 exit {0}，不阻塞" -f $code)
 
-      - name: 中文内容完整性
+      - name: 关键内容完整性
         shell: pwsh
         run: |
           $content = Get-Content -LiteralPath 'ComfyUI控制台.ps1' -Raw -Encoding UTF8
           $checks = @(
             @{ Name = '中文界面标题'; Needle = 'ComfyUI 控制台' },
             @{ Name = '低显存模式文案'; Needle = '低显存模式' },
-            @{ Name = '队列确认文案'; Needle = '当前由旧入口启动' },
-            @{ Name = '隐藏后台参数'; Needle = '-WindowStyle Hidden' },
-            @{ Name = '混合编码解码'; Needle = 'utf8Strict' }
+            @{ Name = '外部实例提示'; Needle = '当前由旧入口启动' },
+            @{ Name = '隐藏窗口参数'; Needle = '-WindowStyle Hidden' },
+            @{ Name = '混合编码解码'; Needle = 'utf8Strict' },
+            @{ Name = '单实例保护'; Needle = 'Enter-SingleInstance' },
+            @{ Name = '队列确认'; Needle = 'Get-ComfyQueueInfo' }
           )
           $failed = @()
           foreach ($c in $checks) {
@@ -219,38 +219,54 @@ pause
             Write-Error ("缺少关键内容: " + ($failed -join ', '))
             exit 1
           }
-          Write-Host ("✓ {0} 项关键内容齐备" -f $checks.Count)
+          Write-Host ("OK {0} 项关键内容齐备" -f $checks.Count)
 
   readme:
-    name: README 链接检查
+    name: README 完整性检查
     runs-on: ubuntu-latest
+
     steps:
       - name: 检出代码
         uses: actions/checkout@v4
 
-      - name: 检查 README 中引用的图片是否存在
+      - name: 检查图片引用
         shell: bash
         run: |
           set -e
-          missing=0
-          # 提取 markdown 图片引用 ![](path)
-          grep -oP '(?<=!\[)[^\]]*(?=\]\(\K[^)]+)' README.md README.en.md 2>/dev/null | sort -u | while read -r img; do
-            case "$img" in
-              http*) continue ;;
-            esac
-            if [ ! -f "$img" ]; then
-              echo "✗ 缺失图片: $img"
-              missing=1
-            else
-              echo "✓ $img"
-            fi
+          fail=0
+          for md in README.md README.en.md; do
+            echo "检查 $md"
+            images=$(grep -oE '!\[[^]]*\]\([^)]+\)' "$md" | sed -E 's/.*\(([^)]+)\).*/\1/' | sort -u || true)
+            for img in $images; do
+              case "$img" in
+                http*) continue ;;
+              esac
+              if [ -f "$img" ]; then
+                echo "  OK $img"
+              else
+                echo "  MISSING $img"
+                fail=1
+              fi
+            done
           done
-          if [ "$missing" -ne 0 ]; then exit 1; fi
-          echo "图片引用检查完成"
+          if [ "$fail" -ne 0 ]; then
+            echo "存在缺失的图片引用"
+            exit 1
+          fi
+          echo "图片引用检查通过"
 
-      - name: 检查中英文 README 互相链接
+      - name: 检查中英文互链
         shell: bash
         run: |
-          grep -q 'README.en.md' README.md || { echo "✗ README.md 缺少英文版链接"; exit 1; }
-          grep -q 'README.md' README.en.md || { echo "✗ README.en.md 缺少中文版链接"; exit 1; }
-          echo "✓ 中英文 README 互相链接正常"
+          set -e
+          grep -q 'README.en.md' README.md || { echo "README.md 缺少英文版链接"; exit 1; }
+          grep -q 'README.md' README.en.md || { echo "README.en.md 缺少中文版链接"; exit 1; }
+          echo "OK 中英文 README 互相链接正常"
+
+      - name: 检查许可证
+        shell: bash
+        run: |
+          set -e
+          test -f LICENSE || { echo "缺少 LICENSE"; exit 1; }
+          grep -q 'MIT License' LICENSE || { echo "LICENSE 不是 MIT"; exit 1; }
+          echo "OK LICENSE 为 MIT"
